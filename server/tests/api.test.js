@@ -4,6 +4,7 @@ import request from 'supertest';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { createApp } from '../src/app.js';
+import { resolveMongoUri } from '../src/config/db.js';
 import { seedDatabase, DEMO_ADMIN_CREDENTIALS } from '../src/seed/seedData.js';
 
 let mongod;
@@ -172,5 +173,34 @@ describe('Admin Dashboard API', () => {
     assert.equal(csvRes.status, 200);
     assert.match(csvRes.headers['content-type'], /text\/csv/);
     assert.match(csvRes.text, /Name,Email,Role,Status,Department,Joined/);
+  });
+
+  it('supports MONGO_URI and MONGODB_URI resolution and multi-origin CORS', async () => {
+    const prevMongo = process.env.MONGO_URI;
+    const prevMongodb = process.env.MONGODB_URI;
+    const prevClient = process.env.CLIENT_URL;
+    try {
+      delete process.env.MONGO_URI;
+      process.env.MONGODB_URI = 'mongodb://example.test/from_mongodb_uri';
+      assert.equal(resolveMongoUri(), 'mongodb://example.test/from_mongodb_uri');
+
+      process.env.MONGO_URI = 'mongodb://example.test/from_mongo_uri';
+      assert.equal(resolveMongoUri(), 'mongodb://example.test/from_mongo_uri');
+
+      process.env.CLIENT_URL = 'https://app.vercel.app/, http://localhost:5173';
+      const corsApp = createApp();
+      const allowedRes = await request(corsApp)
+        .get('/api/health')
+        .set('Origin', 'https://app.vercel.app');
+      assert.equal(allowedRes.status, 200);
+      assert.equal(allowedRes.headers['access-control-allow-origin'], 'https://app.vercel.app');
+    } finally {
+      if (prevMongo === undefined) delete process.env.MONGO_URI;
+      else process.env.MONGO_URI = prevMongo;
+      if (prevMongodb === undefined) delete process.env.MONGODB_URI;
+      else process.env.MONGODB_URI = prevMongodb;
+      if (prevClient === undefined) delete process.env.CLIENT_URL;
+      else process.env.CLIENT_URL = prevClient;
+    }
   });
 });

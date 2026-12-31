@@ -1,4 +1,9 @@
 const TOKEN_KEY = 'adminhub_token';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -20,7 +25,7 @@ async function request(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(apiUrl(path), { ...options, headers });
   const contentType = res.headers.get('content-type') || '';
 
   if (!res.ok) {
@@ -98,7 +103,7 @@ export const reportsApi = {
   activity: (limit = 40) => request(`/api/reports/activity${toQuery({ limit })}`),
   async downloadExport(type, format = 'csv') {
     const token = getStoredToken();
-    const res = await fetch(`/api/reports/export${toQuery({ type, format })}`, {
+    const res = await fetch(apiUrl(`/api/reports/export${toQuery({ type, format })}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {
