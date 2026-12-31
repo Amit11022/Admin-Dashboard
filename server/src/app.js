@@ -11,7 +11,8 @@ import productRoutes from './routes/productRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import { getDbMode } from './config/db.js';
+import { connectDB, getDbMode } from './config/db.js';
+import { seedDatabase } from './seed/seedData.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,4 +78,24 @@ export function createApp() {
 
   app.use(errorHandler);
   return app;
+}
+
+let serverlessApp = null;
+let serverlessInit = null;
+
+export default async function handler(req, res) {
+  if (!serverlessApp) {
+    serverlessApp = createApp();
+  }
+  if (!serverlessInit) {
+    serverlessInit = (async () => {
+      await connectDB();
+      await seedDatabase();
+    })().catch((err) => {
+      serverlessInit = null;
+      throw err;
+    });
+  }
+  await serverlessInit;
+  return serverlessApp(req, res);
 }

@@ -14,20 +14,49 @@ export const DEMO_ADMIN_CREDENTIALS = {
   password: 'Password123!',
 };
 
+let activeSeedPromise = null;
+
 export async function seedDatabase({ force = false } = {}) {
-  const existingUsers = await User.countDocuments();
-  if (existingUsers > 0 && !force) {
-    return { seeded: false, reason: 'Database already populated' };
+  if (activeSeedPromise && !force) {
+    return activeSeedPromise;
   }
 
-  if (force) {
-    await Promise.all([
-      User.deleteMany({}),
-      Product.deleteMany({}),
-      Order.deleteMany({}),
-      ActivityLog.deleteMany({}),
-    ]);
+  const run = async () => {
+    const existingUsers = await User.countDocuments();
+    if (existingUsers > 0 && !force) {
+      return { seeded: false, reason: 'Database already populated' };
+    }
+
+    if (force) {
+      await Promise.all([
+        User.deleteMany({}),
+        Product.deleteMany({}),
+        Order.deleteMany({}),
+        ActivityLog.deleteMany({}),
+      ]);
+    }
+
+    try {
+      return await performSeed();
+    } catch (err) {
+      if (!force && err?.code === 11000) {
+        return { seeded: false, reason: 'Seeded concurrently by another instance' };
+      }
+      throw err;
+    }
+  };
+
+  if (!force) {
+    activeSeedPromise = run().finally(() => {
+      activeSeedPromise = null;
+    });
+    return activeSeedPromise;
   }
+
+  return run();
+}
+
+async function performSeed() {
 
   const defaultHash = await User.hashPassword(DEMO_ADMIN_CREDENTIALS.password);
 
